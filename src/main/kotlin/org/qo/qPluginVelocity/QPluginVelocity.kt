@@ -2,6 +2,7 @@ package org.qo.qPluginVelocity;
 
 import com.google.gson.JsonParser
 import com.google.inject.Inject
+import com.velocitypowered.api.event.EventTask
 import com.velocitypowered.api.event.ResultedEvent
 import com.velocitypowered.api.event.Subscribe
 import com.velocitypowered.api.event.connection.LoginEvent
@@ -10,12 +11,10 @@ import com.velocitypowered.api.event.proxy.ProxyPingEvent
 import com.velocitypowered.api.event.proxy.ProxyShutdownEvent
 import com.velocitypowered.api.plugin.Plugin
 import com.velocitypowered.api.proxy.ProxyServer
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.*
 import net.kyori.adventure.text.Component
 import net.kyori.adventure.text.format.NamedTextColor
+import net.kyori.adventure.text.format.TextColor
 import org.slf4j.Logger
 import java.util.concurrent.TimeUnit
 
@@ -26,8 +25,10 @@ import java.util.concurrent.TimeUnit
 )
 class QPluginVelocity @Inject constructor(
 	val logger: Logger,
-	val server: ProxyServer
+	val server: ProxyServer,
+	val joinLeaveListener: JoinLeaveListener,
 ) {
+	val pluginScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
 
 	companion object {
 		@Volatile
@@ -39,6 +40,7 @@ class QPluginVelocity @Inject constructor(
 		@Volatile
 		var failureCnt = 0
 	}
+
 	private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
 	@Subscribe
@@ -70,14 +72,14 @@ class QPluginVelocity @Inject constructor(
 	}
 
 	@Subscribe
-	fun onLogin(event: LoginEvent) {
+	fun onLogin(event: LoginEvent): EventTask? {
 		if (!backendReady) {
 			event.result = ResultedEvent.ComponentResult.denied(
 				Component.text("我们这里出了错。").appendNewline()
 					.append(Component.text("和QAPI的通讯出现了短暂错误，请稍后再试。"))
 					.color(NamedTextColor.YELLOW)
 			)
-			return
+			return null
 		}
 		if (loc == "UNKNOWN") {
 			event.result = ResultedEvent.ComponentResult.denied(
@@ -85,6 +87,53 @@ class QPluginVelocity @Inject constructor(
 					.append(Component.text("网关无法连接到QAPI，如果该问题持续出现，请联系管理。"))
 					.color(NamedTextColor.RED)
 			)
+			return null
+		}
+		return EventTask.withContinuation { continuation ->
+			pluginScope.launch {
+				try {
+					val addr = event.player.remoteAddress.address
+					val name = event.player.username
+					coroutineScope {
+						val ipDeferred = async {
+							joinLeaveListener.locIsCn(addr)
+						}
+						val relationDeferred = async {
+							joinLeaveListener.validateRelationship(name)
+						}
+
+						if (!ipDeferred.await()) {
+							event.result = ResultedEvent.ComponentResult.denied(
+								Component.text(
+									"你正在使用一个非中国大陆IP登录，" +
+											"请前往 qoriginal.vip -> 账户中心过白您的IP。" +
+											"您的IP：${addr.hostAddress}"
+								).color(TextColor.color(NamedTextColor.YELLOW))
+							)
+							return@coroutineScope
+						}
+						val relationResult = relationDeferred.await()
+
+						if (!relationResult.first) {
+							event.result = ResultedEvent.ComponentResult.denied(
+								relationResult.second
+							)
+						}
+					}
+				} catch (e: Exception) {
+					logger.error(
+						"Login verification failed for {}",
+						event.player.username,
+						e
+					)
+					event.result = ResultedEvent.ComponentResult.denied(
+						Component.text("登录验证服务发生内部错误，请稍后再试。")
+							.color(NamedTextColor.RED)
+					)
+				} finally {
+					continuation.resume()
+				}
+			}
 		}
 	}
 
