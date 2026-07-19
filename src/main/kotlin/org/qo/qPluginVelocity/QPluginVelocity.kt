@@ -45,7 +45,7 @@ class QPluginVelocity @Inject constructor(
 
 	@Subscribe
 	fun onProxyInitialization(event: ProxyInitializeEvent) {
-		logger.info("[QPluginVelocity] Initializing...")
+		logger.info("[QPluginVelocity] Version ${BuildConstants.VERSION} Initializing...")
 		ioScope.launch {
 			initRemoteInfo()
 			startHeartbeat()
@@ -183,5 +183,5 @@ class QPluginVelocity @Inject constructor(
 }
 
 object BuildConstants {
-	const val VERSION = "Alpha 0.2"
+	const val VERSION = "Alpha 0.3"
 }

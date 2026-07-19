@@ -31,12 +31,35 @@ class JoinLeaveListener @Inject constructor(
 	}
 
 	suspend fun validateRelationship(name: String): Pair<Boolean, Component> {
-		val relationShip = try{
+		val relationShip = try {
 			JsonParser.parseString(
 				NetworkUtils.get("${Configuration.CONFIG.endpoint}/qo/download/registry?name=$name")
 			).asJsonObject
 		} catch (e: Exception) {
 			return false to Component.text("[500 Internal Server Error]内部验证出现错误。请等待之后再试。。。")
+		}
+
+		if (relationShip.get("affiliated")?.asBoolean == true) {
+			val host = relationShip.get("host")
+				?.takeUnless { it.isJsonNull }
+				?.asString
+				?.trim()
+
+			if (host.isNullOrEmpty()) {
+				logger.warn(
+					"[QPluginVelocity - Registry] Affiliated account {} has no valid host: {}",
+					name,
+					relationShip
+				)
+				return false to Component.text("[500 Internal Server Error]附属账号信息不完整，请联系管理。")
+			}
+
+			logger.info(
+				"[QPluginVelocity - Registry] Affiliated account {} accepted with host {}",
+				name,
+				host
+			)
+			return true to Component.text("[200 OK]附属账号已关联至：$host")
 		}
 
 		if (relationShip.has("code") && relationShip.get("code").asInt == 1) {
