@@ -58,3 +58,9 @@ sourceSets.main.configure { java.srcDir(generateTemplates.map { it.outputs }) }
 
 project.idea.project.settings.taskTriggers.afterSync(generateTemplates)
 project.eclipse.synchronizationTasks(generateTemplates)
+
+tasks.withType<org.gradle.jvm.tasks.Jar>().configureEach {
+    from(listOf("LICENSE", "COPYING")) {
+        into("META-INF/licenses/QPlugin-Velocity")
+    }
+}
