@@ -29,6 +29,7 @@ class QPluginVelocity @Inject constructor(
 	val joinLeaveListener: JoinLeaveListener,
 ) {
 	val pluginScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
+	val qmodRelay = QModMessageRelay()
 
 	companion object {
 		@Volatile
@@ -46,6 +47,7 @@ class QPluginVelocity @Inject constructor(
 	@Subscribe
 	fun onProxyInitialization(event: ProxyInitializeEvent) {
 		logger.info("[QPluginVelocity] Version ${BuildConstants.VERSION} Initializing...")
+		qmodRelay.register(this, server)
 		ioScope.launch {
 			initRemoteInfo()
 			startHeartbeat()
@@ -154,6 +156,7 @@ class QPluginVelocity @Inject constructor(
 
 	@Subscribe
 	fun onProxyShutdown(event: ProxyShutdownEvent) {
+		qmodRelay.clear()
 		NetworkUtils.close()
 	}
 
